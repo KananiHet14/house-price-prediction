@@ -1,5 +1,6 @@
 import joblib
 import io
+import os
 import pandas as pd
 from fastapi import FastAPI , HTTPException , UploadFile , File
 from fastapi.responses import StreamingResponse
@@ -69,48 +70,60 @@ def predict(house:HouseFeatures):
          ) 
 
 @app.post("/predict-file")
-async def predict_file(file: UploadFile = File(...)): #file upload required
-     if not file.filename.endswith(".csv"):
-          raise HTTPException(
-            status_code = 400,
-            detail = "please upload a CSV file only"
-          )
-     contents = await file.read()
+async def predict_file(file: UploadFile = File(...)):  # file upload required
+    if not file.filename.endswith(".csv"):
+        raise HTTPException(
+            status_code=400,
+            detail="please upload a CSV file only"
+        )
 
-     df = pd.DataFrame(io.BytesIO(contents))
-     required_columns = [
-          'MedInc','HouseAge','AveRooms','AveBedrms','Population','AveOccup','Latitude','Longitude'
-     ]
+    contents = await file.read()
+    df = pd.read_csv(io.BytesIO(contents))  # Fixed: read_csv instead of DataFrame
 
-     missing_columns = [
-          col for col in required_columns
-          if col not in df.columns
-     ]
+    required_columns = [
+        'MedInc', 'HouseAge', 'AveRooms', 'AveBedrms',
+        'Population', 'AveOccup', 'Latitude', 'Longitude'
+    ]
 
-     if missing_columns:
-          raise HTTPException(
-               status_code = 400,
-               detail = f"these columns are missing {missing_columns} from your file"
-          )
+    missing_columns = [
+        col for col in required_columns
+        if col not in df.columns
+    ]
 
-     if len(df) == 0:
-          raise HTTPException(
-               status_code = 400,
-               detail = "uploaded file has no data rows"
-          )
-     try:
-          predictions = model.predict(df[required_columns])
-          df["predicted_columns_usd"] = df["predicted_columns_usd"].apply(lambda x:f"${x:,.0f}")
-          output = df.to_csv(index=False)
-          return StreamingResponse(
-               io.StringIO(output),
-               media_type="text/csv",
-               headers = {
-                    "Content-Disposition":"attachment; filename=predictions.csv"
-               }
-          )
-     except Exception as e:
-          raise HTTPException(
-               status_code = 400,
-               detail = f"Prediction failed : {str(e)}"
-          )
+    if missing_columns:
+        raise HTTPException(
+            status_code=400,
+            detail=f"these columns are missing {missing_columns} from your file"
+        )
+
+    if len(df) == 0:
+        raise HTTPException(
+            status_code=400,
+            detail="uploaded file has no data rows"
+        )
+
+    try:
+        predictions = model.predict(df[required_columns])
+        df["predicted_price_usd"] = [f"${val * 100000:,.0f}" for val in predictions]
+
+        # 1. Create your custom folder if it doesn't exist
+        output_folder = "saved_predictions"
+        os.makedirs(output_folder, exist_ok=True)
+
+        # 2. Save the CSV directly into that folder
+        file_path = os.path.join(output_folder, "predictions.csv")
+        df.to_csv(file_path, index=False)
+
+        # 3. Still return the file for Swagger UI download
+        output = df.to_csv(index=False)
+        return StreamingResponse(
+            io.StringIO(output),
+            media_type="text/csv",
+            headers={"Content-Disposition": "attachment; filename=predictions.csv"}
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Prediction failed: {str(e)}"
+        )
+
