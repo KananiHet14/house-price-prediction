@@ -4,6 +4,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.metrics import mean_absolute_error , r2_score
 import pandas as pd
 import joblib
+import os
 
 
 print("Lodaing Dataset....!")
@@ -35,5 +36,9 @@ r2score =  r2_score(targeted_data_test , target_data_prediction)
 
 print(f"average error : ${mae * 100000:,.0f}") #convert the actual doller price
 
-joblib.dump(model , "house_model.joblib")
-joblib.dump(list(indata.columns) , "house_feature.joblib")
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MODELS_DIR = os.path.join(BASE_DIR, "models")
+os.makedirs(MODELS_DIR, exist_ok=True)
+
+joblib.dump(model, os.path.join(MODELS_DIR, "house_model.joblib"))
+joblib.dump(list(indata.columns), os.path.join(MODELS_DIR, "house_feature.joblib"))

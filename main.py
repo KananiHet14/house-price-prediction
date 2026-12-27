@@ -8,8 +8,8 @@ from pydantic import BaseModel , Field
 
 app = FastAPI()
 
-model  = joblib.load("house_model.joblib")
-features = joblib.load("house_feature.joblib")
+model = joblib.load("models/house_model.joblib")
+features = joblib.load("models/house_feature.joblib")
 
 # input schema
 class HouseFeatures(BaseModel):
