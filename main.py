@@ -39,29 +39,29 @@ def health():
 
 #prediction
 @app.post("/predict")
-def predict(house: HouseFeatures):
+def predict(house:HouseFeatures):
     try:
-        input_data = pd.DataFrame([{
-            "MedInc": house.MedInc,
-            "HouseAge": house.HouseAge,
-            "AveRooms": house.AveRooms,
-            "AveBedrms": house.AveBedrms,
-            "Population": house.Population,
-            "AveOccup": house.AveOccup,
-            "Latitude": house.Latitude,
-            "Longitude": house.Longitude
-        }])
+          input_data = pd.DataFrame([{
+               "MedInc": house.MedInc,
+               "HouseAge":house.HouseAge, 
+               "AveRooms":house.AveRooms,   
+               "AveBedrms":house.AveBedrms,  
+               "Population":house.Population, 
+               "AveOccup":house.AveOccup,  
+               "Latitude":house.Latitude,  
+               "Longitude":house.Longitude  
+          }])
 
-        predicted = model.predict(input_data)[0]
-        price_usd = predicted * 100000
+          predicted = model.predict(input)[0]
+          price_usd = predicted * 100000
 
-        return {
-            "predicted_price": f"${price_usd:,.0f}",
-            "predicted_price_short": f"${predicted:.2f} hundred thousands",
-            "confidence_range": f"${price_usd - 32773:,.0f} to ${price_usd + 32773:,.0f}"
-        }
+          return {
+               "predicted_price" : f"${price_usd:,.0f}",
+               "predicted_price_short" :f"${predicted:.2f}",
+               "fidence_range":f"${price_usd - 32773:,.0f} to ${price_usd + 32773:,.0f}"
+          }
     except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"prediction failed : {str(e)}"
-        ) 
+         raise HTTPException(
+              status_code="500",
+              detail=f"prediction failed : {str(e)}"
+         ) 
