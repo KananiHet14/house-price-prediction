@@ -2,14 +2,18 @@ import joblib
 import io
 import os
 import pandas as pd
-from fastapi import FastAPI , HTTPException , UploadFile , File
+from fastapi import FastAPI, Form , HTTPException , UploadFile , File
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel , Field
+import re
 
 app = FastAPI()
 
 model = joblib.load("models/house_model.joblib")
 features = joblib.load("models/house_feature.joblib")
+# predictions are always saved in this folder (next to main.py)
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+OUTPUT_FOLDER = os.path.join(BASE_DIR, "saved_predictions")
 
 # input schema
 class HouseFeatures(BaseModel):
@@ -69,8 +73,12 @@ def predict(house:HouseFeatures):
               detail=f"prediction failed : {str(e)}"
          ) 
 
+
 @app.post("/predict-file")
-async def predict_file(file: UploadFile = File(...)):  # file upload required
+async def predict_file(
+    file: UploadFile = File(...),          # file upload required
+    file_name: str = Form("predictions"),  # name for the saved file
+):
     if not file.filename.endswith(".csv"):
         raise HTTPException(
             status_code=400,
@@ -102,25 +110,40 @@ async def predict_file(file: UploadFile = File(...)):  # file upload required
             detail="uploaded file has no data rows"
         )
 
+    # clean the name so it can never point outside the folder
+    name = file_name.strip()
+    if name.lower().endswith(".csv"):
+        name = name[:-4]
+    name = re.sub(r"[^\w\- ]", "_", name).strip()
+    if not name:
+        raise HTTPException(
+            status_code=400,
+            detail="please write a valid file name"
+        )
+
     try:
         predictions = model.predict(df[required_columns])
         df["predicted_price_usd"] = [f"${val * 100000:,.0f}" for val in predictions]
 
-        # 1. Create your custom folder if it doesn't exist
-        output_folder = "saved_predictions"
-        os.makedirs(output_folder, exist_ok=True)
+        # create the folder if it doesn't exist
+        os.makedirs(OUTPUT_FOLDER, exist_ok=True)
 
-        # 2. Save the CSV directly into that folder
-        file_path = os.path.join(output_folder, "predictions.csv")
+        # never overwrite an old file: name.csv, name_1.csv, name_2.csv ...
+        file_path = os.path.join(OUTPUT_FOLDER, f"{name}.csv")
+        count = 1
+        while os.path.exists(file_path):
+            file_path = os.path.join(OUTPUT_FOLDER, f"{name}_{count}.csv")
+            count += 1
+
         df.to_csv(file_path, index=False)
 
-        # 3. Still return the file for Swagger UI download
-        output = df.to_csv(index=False)
-        return StreamingResponse(
-            io.StringIO(output),
-            media_type="text/csv",
-            headers={"Content-Disposition": "attachment; filename=predictions.csv"}
-        )
+        # send only a message back, so nothing goes to Downloads
+        return {
+            "message": "predictions saved",
+            "file_name": os.path.basename(file_path),
+            "saved_path": file_path,
+            "rows": len(df)
+        }
     except Exception as e:
         raise HTTPException(
             status_code=400,
